@@ -74,7 +74,7 @@ Global flags:
 
 ## elevenlabs auth login
 
-Import a browser export into the managed session engine
+Import a browser export
 
 ```text
 elevenlabs auth login [flags]
@@ -148,7 +148,7 @@ Global flags:
 
 ## elevenlabs auth service
 
-Inspect or stop the managed session engine
+Keep saved logins renewed from OS login on
 
 ```text
 elevenlabs auth service [flags]
@@ -170,18 +170,18 @@ Global flags:
       --profile string        account profile (default "default")
 ```
 
-## elevenlabs auth service status
+## elevenlabs auth service install
 
-
+Install the shared service
 
 ```text
-elevenlabs auth service status [flags]
+elevenlabs auth service install [flags]
 ```
 
 Local flags:
 
 ```text
-  -h, --help   help for status
+  -h, --help   help for install
 ```
 
 Global flags:
@@ -194,18 +194,42 @@ Global flags:
       --profile string        account profile (default "default")
 ```
 
-## elevenlabs auth service stop
+## elevenlabs auth service remove
 
-
+Remove the shared service, also for the other CLIs
 
 ```text
-elevenlabs auth service stop [flags]
+elevenlabs auth service remove [flags]
 ```
 
 Local flags:
 
 ```text
-  -h, --help   help for stop
+  -h, --help   help for remove
+```
+
+Global flags:
+
+```text
+      --debug                 log request metadata to stderr
+      --error-format string   text or json (default "text")
+      --format string         json, jsonl or pretty (default "json")
+      --no-input              never prompt
+      --profile string        account profile (default "default")
+```
+
+## elevenlabs auth service status
+
+Show whether the shared service is installed
+
+```text
+elevenlabs auth service status [flags]
+```
+
+Local flags:
+
+```text
+  -h, --help   help for status
 ```
 
 Global flags:
@@ -229,7 +253,7 @@ elevenlabs auth status [flags]
 Local flags:
 
 ```text
-      --check   check the engine and account access
+      --check   check the session and account access
   -h, --help    help for status
 ```
 

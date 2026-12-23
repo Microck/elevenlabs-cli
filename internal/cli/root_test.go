@@ -4,12 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"github.com/Microck/elevenlabs-cli/internal/elevenlabs"
-	"github.com/Microck/elevenlabs-cli/internal/galleton"
-	"github.com/Microck/elevenlabs-cli/internal/testengine"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,11 +18,9 @@ func run(args []string, input string) (int, string, string) {
 }
 
 func TestManagedProfileWorkflow(t *testing.T) {
-	run := managedRunner(t)
-	dir := t.TempDir()
-	t.Setenv("ELEVENLABS_CONFIG_DIR", dir)
-	session := `{"user_agent":"Mozilla/5.0 fixture","api_key":"fixture-key","access_token":"fixture-access","refresh_token":"fixture-refresh","expires_at":"2099-01-01T00:00:00Z"}`
-	code, out, err := run([]string{"auth", "login", "--session", "-", "--profile", "test"}, session)
+	f := newFixture(t)
+	run, dir := f.run, f.dir
+	code, out, err := run([]string{"auth", "login", "--session", "-", "--profile", "test"}, fixtureSession)
 	if code != 0 {
 		t.Fatalf("%d %s", code, err)
 	}
@@ -107,11 +100,9 @@ func TestUnknownCommandUsesUsageExitAndJSONError(t *testing.T) {
 }
 
 func TestDefaultProfileSelectionAndExplicitOverride(t *testing.T) {
-	run := managedRunner(t)
-	t.Setenv("ELEVENLABS_CONFIG_DIR", t.TempDir())
-	session := `{"user_agent":"Mozilla/5.0 fixture","api_key":"fixture-key","access_token":"fixture-access","refresh_token":"fixture-refresh","expires_at":"2099-01-01T00:00:00Z"}`
+	run := newFixture(t).run
 	for _, name := range []string{"default", "work"} {
-		if code, _, err := run([]string{"auth", "login", "--profile", name, "--session", "-"}, session); code != 0 {
+		if code, _, err := run([]string{"auth", "login", "--profile", name, "--session", "-"}, fixtureSession); code != 0 {
 			t.Fatal(err)
 		}
 	}
@@ -172,42 +163,10 @@ func TestConfigFailureAndOfflineGuides(t *testing.T) {
 	}
 }
 
-func managedRunner(t *testing.T) func([]string, string) (int, string, string) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/token" {
-			_ = r.ParseForm()
-			if r.PostForm.Get("refresh_token") == "rejected-refresh" {
-				w.WriteHeader(401)
-				return
-			}
-			fmt.Fprint(w, `{"access_token":"fixture-access","refresh_token":"fixture-refresh","expires_in":"3600"}`)
-			return
-		}
-		if r.Header.Get("Authorization") != "Bearer fixture-access" {
-			w.WriteHeader(401)
-			return
-		}
-		fmt.Fprint(w, `{"user_id":"fixture-account"}`)
-	}))
-	t.Cleanup(server.Close)
-	engine := testengine.Start(t, testengine.Config(elevenlabs.Adapter("fixture-key"), server.URL, server.URL))
-	t.Setenv("ELEVENLABS_GALLETON_URL", engine.URL)
-	t.Setenv("ELEVENLABS_GALLETON_TOKEN_FILE", filepath.Join(engine.Dir, "api.token"))
-	t.Setenv("ELEVENLABS_GALLETON_DIR", "")
-	return func(args []string, input string) (int, string, string) {
-		var out, stderr bytes.Buffer
-		a := &app{stdin: strings.NewReader(input), stdout: &out, stderr: &stderr, apiBase: server.URL}
-		code := a.execute(context.Background(), "test", args)
-		return code, out.String(), stderr.String()
-	}
-}
-
 func TestFailedReplacementPreservesManagedSession(t *testing.T) {
-	run := managedRunner(t)
-	dir := t.TempDir()
-	t.Setenv("ELEVENLABS_CONFIG_DIR", dir)
-	session := `{"user_agent":"Mozilla/5.0 fixture","api_key":"fixture-key","access_token":"fixture-access","refresh_token":"fixture-refresh","expires_at":"2099-01-01T00:00:00Z"}`
-	if code, _, stderr := run([]string{"auth", "login", "--session", "-"}, session); code != 0 {
+	f := newFixture(t)
+	run, dir := f.run, f.dir
+	if code, _, stderr := run([]string{"auth", "login", "--session", "-"}, fixtureSession); code != 0 {
 		t.Fatal(stderr)
 	}
 	path := filepath.Join(dir, "profiles", "default.json")
@@ -220,7 +179,7 @@ func TestFailedReplacementPreservesManagedSession(t *testing.T) {
 			t.Fatal("profile contains token")
 		}
 	}
-	rejected := strings.ReplaceAll(session, "fixture-refresh", "rejected-refresh")
+	rejected := strings.ReplaceAll(fixtureSession, "fixture-refresh", "rejected-refresh")
 	if code, _, _ := run([]string{"auth", "login", "--session", "-"}, rejected); code != 3 {
 		t.Fatalf("rejected login exit %d", code)
 	}
@@ -235,14 +194,10 @@ func TestFailedReplacementPreservesManagedSession(t *testing.T) {
 	if err := json.Unmarshal(before, &prior); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, stderr := run([]string{"auth", "login", "--session", "-"}, session); code != 0 {
+	if code, _, stderr := run([]string{"auth", "login", "--session", "-"}, fixtureSession); code != 0 {
 		t.Fatal(stderr)
 	}
-	engine, err := galleton.FromEnv()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = engine.Status(context.Background(), prior.GalletonID); !galleton.IsStatus(err, 404) {
-		t.Fatal("retired login still present:", err)
+	if sessions := f.sessions(t); len(sessions) != 1 || sessions[0].ID == prior.GalletonID {
+		t.Fatalf("retired login still present: %+v", sessions)
 	}
 }

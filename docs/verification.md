@@ -8,7 +8,7 @@ successful browser captures, fixture tests and live CLI execution.
 | Commands | Evidence |
 | --- | --- |
 | auth login/status/refresh | Live Galleton import, renewal, account check and explicit refresh passed with an exported browser session |
-| auth logout, doctor | Original direct auth worked live; real-daemon fixture tests cover managed session deletion and account checks |
+| auth logout, doctor | Original direct auth worked live; fixture tests with the real Galleton cover managed session deletion and account checks |
 | profile list/use/remove, config path/list/get/set | Isolated command tests cover saved selection, explicit override, removal and malformed config |
 | me show/subscription, model list | Live API success |
 | voice list/search/collections/show/settings/defaults | Live API success, including settings and history-era capture follow-up |
@@ -21,19 +21,20 @@ successful browser captures, fixture tests and live CLI execution.
 
 ## Authentication
 
-The Galleton adapter reproduces the captured Firebase form exchange, including
-the app referrer and the exported browser user agent. Tests run the real v0.1.1
-daemon and SDK against a local provider that rotates refresh credentials. They
-verify renewal before requests, encrypted vault storage, recovery after engine
-restart and API failure, origin restrictions, failed-login preservation, session
-replacement/deletion, and token-free local profiles. Audio tests obtain real
-SDK bearer headers and then stream from a local HTTP server.
+The Galleton provider reproduces the captured Firebase form exchange, including
+the app referrer and the exported browser user agent. Tests run the real Galleton
+v0.2.1 against a local site that rotates refresh credentials. They verify the
+download on first login, renewal before requests, encrypted vault storage,
+recovery after a daemon restart and API failure, origin restrictions,
+failed-login preservation, session replacement/deletion, and token-free local
+profiles. Audio tests obtain real bearer headers and then stream from a local
+HTTP server.
 
-The lifecycle test starts the managed host from a source build, shares leases,
-refuses shutdown with an active client, drains on stop, and restarts from its
-saved state. No real account or operator engine is used in these tests. Live
-Galleton login, renewal and explicit refresh also passed separately with the
-owner-supplied browser export and released v0.1.0 Linux arm64 binary.
+The upgrade test starts Galleton v0.1.1 on a private directory as version 0.1.1
+of the CLI did, saves a login there, and lets several commands move it at once.
+No real account is used in these tests. Installing and removing the OS service is
+not covered. Live Galleton login, renewal and explicit refresh passed separately
+with the owner-supplied browser export and released v0.1.0 Linux arm64 binary.
 
 ## Windows capture
 
@@ -95,11 +96,3 @@ Before the Galleton change, the npm-installed command passed session export/impo
 status and config reads, shell completion, embedded guide output, invalid-command
 exit 2, profile removal and missing-session exit 3, using disposable fixture
 credentials without network requests. Node script syntax checks passed.
-
-## Galleton replacement checks
-
-The complete `make check` passed in a disposable Raft workspace after the
-Galleton change, including the real-engine auth and lifecycle tests described
-above. Node syntax checks and installation from the packed npm source passed.
-The installed package exposes the new managed-login help. The Windows amd64
-cross-build passed; native Windows Galleton lifecycle remains untested.

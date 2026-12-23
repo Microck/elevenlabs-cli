@@ -8,27 +8,20 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/Microck/elevenlabs-cli/internal/elevenlabs"
 	"github.com/Microck/elevenlabs-cli/internal/filelock"
-	"github.com/Microck/elevenlabs-cli/internal/galleton"
 	"github.com/Microck/elevenlabs-cli/scripts"
+	"github.com/Microck/galleton/client"
 	"github.com/spf13/cobra"
 )
-
-func (a *app) openEngine(ctx context.Context, apiKey string) (*galleton.Client, error) {
-	dir, err := filepath.Abs(filepath.Join(a.dir, "galleton"))
-	if err != nil {
-		return nil, err
-	}
-	return galleton.Open(ctx, dir, galleton.Setup{Adapter: elevenlabs.Adapter(apiKey), Launched: func(c *galleton.Client) error { return c.Resume(ctx, "elevenlabs") }})
-}
 
 func (a *app) auth() *cobra.Command {
 	cmd := &cobra.Command{Use: "auth", Short: "Import and manage a Galleton browser session"}
 	var input string
-	login := &cobra.Command{Use: "login", Short: "Import a browser export into the managed session engine", Args: exact(0), RunE: func(cmd *cobra.Command, _ []string) error {
+	login := &cobra.Command{Use: "login", Short: "Import a browser export", Args: exact(0), RunE: func(cmd *cobra.Command, _ []string) error {
 		raw, err := readInput(input, a.stdin)
 		if err != nil {
 			return err
@@ -59,11 +52,21 @@ func (a *app) auth() *cobra.Command {
 		} else if !os.IsNotExist(readErr) {
 			return readErr
 		}
-		engine, err := a.openEngine(cmd.Context(), browser.APIKey)
+		engine, err := a.openEngine(cmd.Context())
 		if err != nil {
 			return err
 		}
-		defer engine.Close()
+		// One login at a time: a failed one removes its provider, which another
+		// profile's login with the same key may have registered but not used yet.
+		logins, err := a.lockProfile(cmd.Context(), filepath.Join(a.dir, "login"))
+		if err != nil {
+			return err
+		}
+		defer filelock.Release(logins)
+		provider, err := engine.Register(cmd.Context(), a.provider(browser.APIKey), false)
+		if err != nil {
+			return elevenlabs.ManagedError(err)
+		}
 		var random [16]byte
 		if _, err = rand.Read(random[:]); err != nil {
 			return err
@@ -74,10 +77,11 @@ func (a *app) auth() *cobra.Command {
 			if !saved {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				defer cancel()
-				_ = engine.Forget(ctx, id)
+				_ = elevenlabs.Forget(ctx, engine, id)
+				_ = engine.Unregister(ctx, provider.Name) // Refused if another profile uses it.
 			}
 		}()
-		_, err = engine.Connect(cmd.Context(), id, galleton.Credentials{Provider: "elevenlabs", AccessToken: browser.AccessToken, RefreshToken: browser.RefreshToken, AccessExpiresAt: &browser.ExpiresAt, Secrets: map[string]string{"user_agent": browser.UserAgent}})
+		_, err = engine.Connect(cmd.Context(), id, client.Credentials{Provider: provider.Name, AccessToken: browser.AccessToken, RefreshToken: browser.RefreshToken, AccessExpiresAt: &browser.ExpiresAt, Secrets: map[string]string{"user_agent": browser.UserAgent}})
 		if err != nil {
 			return elevenlabs.ManagedError(err)
 		}
@@ -85,19 +89,19 @@ func (a *app) auth() *cobra.Command {
 		if prior.GalletonID != "" {
 			session.RetiredIDs = append(session.RetiredIDs, prior.GalletonID)
 		}
-		client := a.newClient(session)
-		client.Engine = engine
-		if err = client.Refresh(cmd.Context()); err != nil {
+		account := a.newClient(session)
+		account.Engine = engine
+		if err = account.Refresh(cmd.Context()); err != nil {
 			return err
 		}
-		if _, err = client.JSON(cmd.Context(), "GET", "/v1/user/internal", nil); err != nil {
+		if _, err = account.JSON(cmd.Context(), "GET", "/v1/user/internal", nil); err != nil {
 			return err
 		}
 		if err = elevenlabs.SaveSession(path, session); err != nil {
 			return err
 		}
 		saved = true
-		if err = cleanupRetired(cmd.Context(), path, session, engine); err != nil {
+		if err = a.cleanupRetired(cmd.Context(), path, session, engine); err != nil {
 			return fmt.Errorf("new login saved; retired session cleanup will retry on next authenticated command: %w", err)
 		}
 		return a.print(map[string]any{"profile": a.profile, "imported": true, "source": "galleton", "galleton_id": id})
@@ -121,7 +125,7 @@ func (a *app) auth() *cobra.Command {
 		}
 		return a.print(result)
 	}}
-	status.Flags().BoolVar(&check, "check", false, "check the engine and account access")
+	status.Flags().BoolVar(&check, "check", false, "check the session and account access")
 	refresh := &cobra.Command{Use: "refresh", Short: "Renew the session through Galleton", Args: exact(0), RunE: func(cmd *cobra.Command, _ []string) error {
 		if err := a.connect(); err != nil {
 			return err
@@ -134,24 +138,7 @@ func (a *app) auth() *cobra.Command {
 	var yes bool
 	logout := &cobra.Command{Use: "logout", Short: "Forget the managed session and local reference", Args: exact(0), RunE: func(cmd *cobra.Command, _ []string) error { return a.removeProfile(cmd.Context(), a.profile, yes) }}
 	logout.Flags().BoolVar(&yes, "yes", false, "confirm removal")
-	service := &cobra.Command{Use: "service", Short: "Inspect or stop the managed session engine", Args: exact(0), RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
-	service.AddCommand(&cobra.Command{Use: "status", Args: exact(0), RunE: func(cmd *cobra.Command, _ []string) error {
-		return a.print(galleton.RuntimeStatus(cmd.Context(), filepath.Join(a.dir, "galleton")))
-	}}, &cobra.Command{Use: "stop", Args: exact(0), RunE: func(cmd *cobra.Command, _ []string) error {
-		if galleton.Configured() {
-			return usage("external engine lifecycle belongs to its owner")
-		}
-		dir := filepath.Join(a.dir, "galleton")
-		if _, err := os.Stat(dir); err == nil {
-			if err = galleton.Stop(cmd.Context(), dir); err != nil {
-				return err
-			}
-		} else if !os.IsNotExist(err) {
-			return err
-		}
-		return a.print(map[string]bool{"stopped": true})
-	}})
-	cmd.AddCommand(login, status, refresh, logout, service, &cobra.Command{Use: "export-script", Short: "Print the signed-in browser export script", Args: exact(0), RunE: func(_ *cobra.Command, _ []string) error {
+	cmd.AddCommand(login, status, refresh, logout, a.service(), &cobra.Command{Use: "export-script", Short: "Print the signed-in browser export script", Args: exact(0), RunE: func(_ *cobra.Command, _ []string) error {
 		_, err := fmt.Fprint(a.stdout, scripts.SessionExport)
 		return err
 	}})
@@ -167,15 +154,22 @@ func (a *app) lockProfile(ctx context.Context, path string) (*os.File, error) {
 }
 
 // Keep IDs durable until forgetting succeeds. Retrying deletion is idempotent.
-func cleanupRetired(ctx context.Context, path string, session *elevenlabs.Session, engine *galleton.Client) error {
-	if len(session.RetiredIDs) == 0 {
-		return nil
-	}
+// A login that is still in the directory of 0.1.x stays recorded too: a later
+// command may move it, and it has to be forgotten then.
+func (a *app) cleanupRetired(ctx context.Context, path string, session *elevenlabs.Session, engine *client.Client) error {
+	var kept []string
 	for _, id := range session.RetiredIDs {
-		if err := engine.Forget(ctx, id); err != nil {
-			return elevenlabs.ManagedError(err)
+		if slices.Contains(a.kept, id) {
+			kept = append(kept, id)
+			continue
+		}
+		if err := elevenlabs.Forget(ctx, engine, id); err != nil {
+			return err
 		}
 	}
-	session.RetiredIDs = nil
+	if len(kept) == len(session.RetiredIDs) {
+		return nil
+	}
+	session.RetiredIDs = kept
 	return elevenlabs.SaveSession(path, session)
 }

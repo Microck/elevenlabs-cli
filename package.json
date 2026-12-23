@@ -13,9 +13,7 @@
   "files": [
     "scripts/cli.cjs",
     "scripts/install.cjs",
-    "LICENSE",
-    "internal/galleton/LICENSE",
-    "internal/galleton/bundle/LICENSE"
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"

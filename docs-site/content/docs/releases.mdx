@@ -3,7 +3,7 @@ title: Releases
 description: Install verified archives and cut a release.
 ---
 
-Stable releases live in the public [GitHub repository](https://github.com/Microck/elevenlabs-cli/releases). They contain Linux, macOS and Windows archives for amd64 and arm64, a pinned embedded Galleton engine and `checksums.txt`.
+Stable releases live in the public [GitHub repository](https://github.com/Microck/elevenlabs-cli/releases). They contain Linux, macOS and Windows archives for amd64 and arm64, and `checksums.txt`.
 
 ## Maintainer workflow
 
@@ -13,5 +13,7 @@ Stable releases live in the public [GitHub repository](https://github.com/Microc
 4. Create and push an annotated version tag such as `v0.1.0`.
 
 The tag workflow reruns checks, verifies that the package version matches the tag, builds all six targets with GoReleaser and publishes the release. It updates the Homebrew cask, Scoop bucket and AUR binary package. After packed npm installations pass on Linux, macOS and Windows, npm publishes using the repository's `NPM_TOKEN` secret. Manual workflow dispatch can release an existing version tag.
+
+To update Galleton, change its version in `go.mod` and copy `galleton.json` from the same [Galleton release](https://github.com/Microck/galleton/releases) to `internal/elevenlabs/galleton.json`. A test checks that both match.
 
 Release notes describe user-visible changes and known limits. Releases are stable unless a prerelease is explicitly requested. Never replace a published asset silently; fix the issue and cut another version.

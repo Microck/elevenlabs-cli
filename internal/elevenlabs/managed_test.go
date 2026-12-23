@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Microck/elevenlabs-cli/internal/galleton"
-	"github.com/Microck/elevenlabs-cli/internal/testengine"
+	"github.com/Microck/elevenlabs-cli/internal/testgalleton"
+	galleton "github.com/Microck/galleton/client"
 )
 
 func TestManagedRotationSurvivesRestart(t *testing.T) {
@@ -49,22 +49,29 @@ func TestManagedRotationSurvivesRestart(t *testing.T) {
 		fmt.Fprint(w, `{"ok":true}`)
 	}))
 	defer server.Close()
-	adapter := testengine.Config(Adapter("fixture-key"), server.URL, server.URL)
-	engine := testengine.Start(t, adapter)
+	dir, release := testgalleton.Isolate(t)
 	expired := time.Now().Add(-time.Hour)
 	ctx := context.Background()
-	if _, err := engine.Client.Connect(ctx, "account", galleton.Credentials{Provider: "elevenlabs", AccessToken: access, RefreshToken: refresh, AccessExpiresAt: &expired, Secrets: map[string]string{"user_agent": "Mozilla/5.0 fixture"}}); err != nil {
+	engine, err := galleton.Open(ctx, galleton.Options{Release: release})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := engine.Register(ctx, testgalleton.Provider(Provider("fixture-key"), server.URL, server.URL), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.Connect(ctx, "account", galleton.Credentials{Provider: provider.Name, AccessToken: access, RefreshToken: refresh, AccessExpiresAt: &expired, Secrets: map[string]string{"user_agent": "Mozilla/5.0 fixture"}}); err != nil {
 		t.Fatal(err)
 	}
 	session := &Session{GalletonID: "account", APIKey: "fixture-key", UserAgent: "Mozilla/5.0 fixture"}
 	client := New(session)
-	client.Engine = engine.Client
+	client.Engine = engine
 	client.BaseURL = server.URL
 	if _, err := client.JSON(ctx, "GET", "/v1/fail", nil); err == nil {
 		t.Fatal("expected API failure")
 	}
-	engine.Stop()
-	files, _ := filepath.Glob(filepath.Join(engine.Dir, "*.session-v2"))
+	testgalleton.Stop(t, dir)
+	files, _ := filepath.Glob(filepath.Join(dir, "*.session-v2"))
 	if len(files) != 1 {
 		t.Fatal("missing encrypted session")
 	}
@@ -72,8 +79,7 @@ func TestManagedRotationSurvivesRestart(t *testing.T) {
 	if err != nil || strings.Contains(string(raw), "rotated-refresh") {
 		t.Fatal("vault contains plaintext or unreadable")
 	}
-	engine = testengine.Restart(t, engine.Dir, adapter)
-	client.Engine = engine.Client
+	// The client starts the daemon again by itself.
 	if err := client.Refresh(ctx); err != nil {
 		t.Fatal("lost rotated credential:", err)
 	}
@@ -86,10 +92,10 @@ func TestManagedRotationSurvivesRestart(t *testing.T) {
 	if count != 2 {
 		t.Fatalf("expected two serialized renewals, got %d", count)
 	}
-	if _, err := engine.Client.Headers(ctx, "account", "https://example.com"); err == nil {
+	if _, err := engine.Headers(ctx, "account", "https://example.com"); err == nil {
 		t.Fatal("engine leaked bearer outside allowed origin")
 	}
-	if err := engine.Client.Forget(ctx, "account"); err != nil {
+	if err := engine.Forget(ctx, "account"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := client.JSON(ctx, "GET", "/v1/models", nil); err == nil {

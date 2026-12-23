@@ -56,7 +56,7 @@ tar -xzf elevenlabs_0.1.1_linux_arm64.tar.gz
 ./elevenlabs --version
 ```
 
-archives cover linux, macos and windows on amd64 and arm64. windows downloads are zip files. extract the executable into a directory on PATH. each release includes the pinned Galleton engine, so no Go installation or separate daemon setup is needed. macos builds are not notarized; windows builds are not code-signed.
+archives cover linux, macos and windows on amd64 and arm64. windows downloads are zip files. extract the executable into a directory on PATH. macos builds are not notarized; windows builds are not code-signed.
 
 ### building from source
 
@@ -69,9 +69,7 @@ make install
 elevenlabs --version
 ```
 
-Go installs into `GOBIN`, or `$(go env GOPATH)/bin` by default. `make install` bundles Galleton. plain `go install ./cmd/elevenlabs` prepares the same pinned engine on first authenticated use.
-
-`make install` is the source build. npm installations use the published release binary, including when installed from a checkout.
+Go installs into `GOBIN`, or `$(go env GOPATH)/bin` by default. npm installations use the published release binary, including when installed from a checkout.
 
 ### auth
 
@@ -87,7 +85,7 @@ elevenlabs auth status --check
 elevenlabs me subscription --format pretty
 ```
 
-`--session -` reads from stdin. keep the export private and delete it when it is no longer needed. Galleton stores the tokens in an encrypted vault; local profiles store only a session reference and non-secret settings. the imported browser user agent is preserved.
+`--session -` reads from stdin. keep the export private and delete it when it is no longer needed. the first login downloads [Galleton](https://github.com/Microck/galleton), checks its SHA-256 and stores the tokens in its encrypted vault; local profiles store only a session reference and non-secret settings. the imported browser user agent is preserved.
 
 ```sh
 elevenlabs auth status
@@ -95,7 +93,7 @@ elevenlabs auth refresh
 elevenlabs auth logout --yes
 ```
 
-the engine starts when needed and stops ten seconds after its last client exits. no OS startup service is installed. `auth service status` inspects it; `auth service stop` stops an idle engine. see [session lifecycle and recovery](docs-site/content/docs/galleton.mdx).
+Galleton starts when a command needs it and stops when idle. other CLIs on your computer share it. `auth service install` keeps it running from OS login on, which renews saved logins while no command runs. see [saved logins](docs-site/content/docs/galleton.mdx).
 
 ## command surface
 
@@ -103,7 +101,7 @@ the engine starts when needed and stops ten seconds after its last client exits.
 | --- | --- |
 | `auth login / status / refresh / logout` | import, inspect, renew or forget a managed session |
 | `auth export-script` | print the browser session export script |
-| `auth service status / stop` | inspect or stop the local engine |
+| `auth service status / install / remove` | keep saved logins renewed from OS login on |
 | `profile list / use / remove` | keep multiple accounts separate |
 | `me show / subscription` | account details, plan and credit allowance |
 | `model list` | available models and capabilities |
@@ -185,7 +183,7 @@ elevenlabs completion powershell >> $PROFILE
 
 ## current limits
 
-live checks with an exported browser session passed Galleton login, token renewal, subscription and voice reads, speech generation, and history download. the downloaded audio matched the generated sample. fixture tests also cover credential rotation and engine recovery. direct live dialogue and sound generation remain unverified.
+live checks with an exported browser session passed Galleton login, token renewal, subscription and voice reads, speech generation, and history download. the downloaded audio matched the generated sample. fixture tests also cover credential rotation and daemon restarts. direct live dialogue and sound generation remain unverified.
 
 successful browser captures establish the speech, dialogue and download request shapes. the research connection receives `detected_unusual_activity` during generation. the cli reports that restriction without retrying; a valid login does not guarantee generation access.
 
@@ -194,14 +192,14 @@ music, Studio, transcription uploads, standalone voice transformations, dubbing,
 ## development and releases
 
 ```sh
-make build       # bundled development build in bin/
-make check       # vet, real-engine tests, docs and formatting
+make build       # development build in bin/
+make check       # vet, tests with the real Galleton, docs and formatting
 make docs        # regenerate both command references
 ```
 
 the Fumadocs site is in `docs-site`. it includes installation, auth, examples, profiles, output, troubleshooting and the generated command reference. see [docs-site/README.md](docs-site/README.md) to build it.
 
-version tags trigger the [release workflow](.github/workflows/release.yml). it checks the code, builds six platform archives with the pinned engine, and publishes a stable GitHub release with checksums. see [release instructions](docs-site/content/docs/releases.mdx).
+version tags trigger the [release workflow](.github/workflows/release.yml). it checks the code, builds six platform archives, and publishes a stable GitHub release with checksums. see [release instructions](docs-site/content/docs/releases.mdx).
 
 ## disclaimer
 

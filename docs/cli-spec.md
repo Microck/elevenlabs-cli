@@ -22,7 +22,7 @@ commands, named profiles, and diagnostics on stderr.
 
 - `auth login --session FILE` imports the canonical session JSON from the browser
   export script. `--session -` reads stdin. Never accept passwords or tokens as flags.
-- `auth status` shows local presence and expiry without revealing secrets.
+- `auth status` shows local presence without revealing secrets.
 - `auth refresh` asks Galleton to renew the web session in its encrypted vault.
 - `auth logout --yes` forgets the managed session and removes the chosen local profile.
 - `profile list` lists local profile names, never token values.
@@ -30,7 +30,7 @@ commands, named profiles, and diagnostics on stderr.
 - `me show`, `me subscription`, `model list`, `voice list` use observed web routes.
 
 Profile references live under the OS user config directory in `elevenlabs-web-cli`.
-`ELEVENLABS_CONFIG_DIR` overrides that directory for disposable tests. Directories
+`ELEVENLABS_CONFIG_DIR` overrides that directory. Directories
 use mode 0700 and files use 0600 on Unix; Windows uses directory ACLs.
 Credential rotation must survive command failure.
 
@@ -199,27 +199,37 @@ scripts. `make docs` generates docs/commands.md from the Cobra tree;
 
 ## Galleton authentication contract
 
-Galleton v0.1.1 owns Firebase token refresh and encrypted credential storage.
-Login imports the browser JSON into a new engine session, renews it, verifies
+Galleton owns Firebase token refresh and encrypted credential storage. All CLIs of
+an OS user share one daemon in Galleton's default state directory;
+`ELEVENLABS_GALLETON_DIR` selects another one. `internal/elevenlabs/galleton.json`
+pins the release, which is downloaded and checked on first use.
+
+Login imports the browser JSON into a new session, renews it, verifies
 account access, and only then saves a profile reference. A failed replacement
 keeps the previous profile. Local profiles contain the session ID, browser user
-agent and Firebase application key, never access or refresh tokens.
+agent and Firebase application key, never access or refresh tokens. Session IDs
+start with `elevenlabs-`, because all CLIs share one namespace.
 
-The CLI obtains short-lived bearer headers through the official Go SDK, as
-wallapop-cli does. Audio keeps streaming directly from ElevenLabs. The engine
-serializes refresh across processes. Authentication uses the existing browser
-export because ElevenLabs stores Firebase credentials in localStorage rather
-than marketplace cookies. No password or manual daemon setup is needed.
+The CLI obtains short-lived bearer headers through the official Go client. Audio
+keeps streaming directly from ElevenLabs. The daemon serializes refresh across
+processes. Authentication uses the browser export because ElevenLabs stores
+Firebase credentials in localStorage rather than cookies.
 
-`auth status` reads local metadata only; `auth status --check` checks Galleton
-and account access. `auth service status` inspects the engine without starting
-it; `auth service stop` stops it when idle. Commands lease the engine and it
-stops ten seconds after the last client exits. No OS startup service is installed. Profile mutation locks serialize login/logout;
-retired session IDs remain recorded until Galleton confirms deletion.
-Release archives, `make install` and local npm installs embed the pinned engine.
-Plain `go install` builds cache the engine on first authenticated use, verifying
-its module checksums. Go is required for that first preparation.
-Old plaintext profile files require a fresh login; no legacy auth path remains.
+- Only a command that needs a saved login may download Galleton. Help, version,
+  `auth logout` without a login and `auth status` without one never do.
+- `auth status` reads local metadata only; `auth status --check` checks Galleton
+  and account access.
+- `auth service status|install|remove` manages Galleton's shared OS service. The
+  output says that this affects the other CLIs. No other command changes it.
+- No command stops the shared daemon.
+- Every Firebase application key has its own Galleton provider, so a login never
+  affects the logins of other profiles.
+- If Galleton cannot tell whether a login exists, or a login of the profile is
+  still in the directory of 0.1.x, logout fails and keeps the profile.
+- Profile mutation locks serialize login and logout. Retired session IDs remain
+  recorded until Galleton confirms deletion.
+- The logins of 0.1.x, in `galleton` below the profile directory, move to the
+  shared daemon once. The old directory is deleted only if all of them moved.
 
 ## Package distribution
 

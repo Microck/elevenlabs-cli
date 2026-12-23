@@ -14,8 +14,6 @@
 /docs-site/out/
 /docs-site/.source/
 /docs-site/*.tsbuildinfo
-/internal/galleton/bundle/*.bin
-/internal/galleton/bundle/payload_*.go
 
 /scripts/elevenlabs
 /scripts/elevenlabs.exe
