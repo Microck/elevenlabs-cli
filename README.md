@@ -52,7 +52,7 @@ download the archive for your system from [releases](https://github.com/Microck/
 gh release download --repo Microck/elevenlabs-cli \
   --pattern '*_linux_arm64.tar.gz' --pattern checksums.txt
 sha256sum --ignore-missing --check checksums.txt
-tar -xzf elevenlabs_0.1.1_linux_arm64.tar.gz
+tar -xzf elevenlabs_0.2.0_linux_arm64.tar.gz
 ./elevenlabs --version
 ```
 

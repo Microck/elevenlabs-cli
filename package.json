@@ -1,6 +1,6 @@
 {
   "name": "elevenlabs-web-cli",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "JSON-first terminal client for the ElevenLabs web app",
   "bin": {
     "elevenlabs": "scripts/cli.cjs",
