@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/Microck/elevenlabs-cli/internal/elevenlabs"
-	"github.com/Microck/elevenlabs-cli/internal/testengine"
+	"github.com/Microck/elevenlabs-cli/internal/testgalleton"
 )
 
 func TestSpeechDownloadWorkflow(t *testing.T) {
@@ -38,7 +38,7 @@ func TestSpeechDownloadWorkflow(t *testing.T) {
 	var output bytes.Buffer
 	client := elevenlabs.New(&elevenlabs.Session{GalletonID: "fixture", UserAgent: "Mozilla/5.0 fixture"})
 	client.BaseURL = server.URL
-	client.Engine = testengine.Fixture(t, elevenlabs.Adapter("fixture-key"), server.URL).Client
+	client.Engine = testgalleton.Fixture(t, elevenlabs.Provider("fixture-key"), server.URL)
 	a := &app{stdin: strings.NewReader("Hi."), stdout: &output, stderr: &bytes.Buffer{}, client: client}
 	cmd := a.speech(false)
 	dest := filepath.Join(t.TempDir(), "speech.mp3")
@@ -84,7 +84,7 @@ func TestAudioFailureRemovesPartialFile(t *testing.T) {
 			defer server.Close()
 			client := elevenlabs.New(&elevenlabs.Session{GalletonID: "fixture", UserAgent: "Mozilla/5.0 fixture"})
 			client.BaseURL = server.URL
-			client.Engine = testengine.Fixture(t, elevenlabs.Adapter("fixture-key"), server.URL).Client
+			client.Engine = testgalleton.Fixture(t, elevenlabs.Provider("fixture-key"), server.URL)
 			var stdout bytes.Buffer
 			a := &app{stdout: &stdout, client: client}
 			dest := filepath.Join(t.TempDir(), "audio.mp3")
@@ -130,7 +130,7 @@ func TestHistoryBinaryStdout(t *testing.T) {
 	defer server.Close()
 	client := elevenlabs.New(&elevenlabs.Session{GalletonID: "fixture", UserAgent: "Mozilla/5.0 fixture"})
 	client.BaseURL = server.URL
-	client.Engine = testengine.Fixture(t, elevenlabs.Adapter("fixture-key"), server.URL).Client
+	client.Engine = testgalleton.Fixture(t, elevenlabs.Provider("fixture-key"), server.URL)
 	var stdout bytes.Buffer
 	a := &app{stdout: &stdout, client: client}
 	cmd := a.historyDownload()
@@ -169,7 +169,7 @@ func TestSoundSharingGateAndCapturedPayload(t *testing.T) {
 			defer server.Close()
 			client := elevenlabs.New(&elevenlabs.Session{GalletonID: "fixture", UserAgent: "Mozilla/5.0 fixture"})
 			client.BaseURL = server.URL
-			client.Engine = testengine.Fixture(t, elevenlabs.Adapter("fixture-key"), server.URL).Client
+			client.Engine = testgalleton.Fixture(t, elevenlabs.Provider("fixture-key"), server.URL)
 			a := &app{stdin: strings.NewReader("One short wooden tap."), stdout: &bytes.Buffer{}, client: client}
 			cmd := a.sound()
 			cmd.SetArgs([]string{"generate", "--text-file", "-"})

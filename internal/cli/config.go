@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/Microck/elevenlabs-cli/internal/elevenlabs"
 	"github.com/Microck/elevenlabs-cli/internal/filelock"
@@ -115,20 +116,30 @@ func (a *app) removeProfile(ctx context.Context, name string, yes bool) error {
 			return err
 		}
 	} else {
-		engine, err := a.openEngine(ctx, session.APIKey)
-		if err != nil {
+		if err = a.forgetSession(ctx, path, session); err != nil {
 			return err
-		}
-		defer engine.Close()
-		if err = cleanupRetired(ctx, path, session, engine); err != nil {
-			return err
-		}
-		if err = engine.Forget(ctx, session.GalletonID); err != nil {
-			return elevenlabs.ManagedError(err)
 		}
 	}
 	if err = os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return a.print(map[string]any{"profile": name, "removed": true})
+}
+
+func (a *app) forgetSession(ctx context.Context, path string, session *elevenlabs.Session) error {
+	saved, err := a.hasLogins()
+	if err != nil || !saved {
+		return err
+	}
+	engine, err := a.openEngine(ctx)
+	if err != nil {
+		return err
+	}
+	if err = a.cleanupRetired(ctx, path, session, engine); err != nil {
+		return err
+	}
+	if len(session.RetiredIDs) > 0 || slices.Contains(a.kept, session.GalletonID) {
+		return fmt.Errorf("a login of this profile is still in %s, so the profile stays; delete that directory if no other profile needs it, then retry", filepath.Join(a.dir, "galleton"))
+	}
+	return elevenlabs.Forget(ctx, engine, session.GalletonID)
 }

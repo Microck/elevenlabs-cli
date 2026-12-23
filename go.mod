@@ -3,7 +3,7 @@ module github.com/Microck/elevenlabs-cli
 go 1.25.0
 
 require (
-	github.com/Microck/galleton v0.1.1
+	github.com/Microck/galleton v0.2.1
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/sys v0.47.0
 )

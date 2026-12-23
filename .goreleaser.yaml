@@ -1,12 +1,8 @@
 version: 2
 project_name: elevenlabs
-before:
-  hooks:
-    - go run ./cmd/bundle-galleton -all
 builds:
   - main: ./cmd/elevenlabs
     binary: elevenlabs
-    tags: [galleton_bundle]
     env: [CGO_ENABLED=0]
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
@@ -22,8 +18,6 @@ archives:
       - LICENSE
       - README.md
       - docs/commands.md
-      - internal/galleton/LICENSE
-      - internal/galleton/bundle/LICENSE
 checksum:
   name_template: checksums.txt
 changelog:

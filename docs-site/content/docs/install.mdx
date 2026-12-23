@@ -23,13 +23,13 @@ On Arch Linux:
 paru -S elevenlabs-web-cli-bin
 ```
 
-npm requires Node 22+ and enabled install scripts. It downloads the matching release binary, verifies its checksum and includes Galleton. Go is not required. If install scripts were disabled, enable them and run `npm rebuild -g elevenlabs-web-cli`.
+npm requires Node 22+ and enabled install scripts. It downloads the matching release binary and verifies its checksum. Go is not required. If install scripts were disabled, enable them and run `npm rebuild -g elevenlabs-web-cli`.
 
 ## GitHub releases
 
 Download the archive for your OS and architecture from [Releases](https://github.com/Microck/elevenlabs-cli/releases).
 
-Release archives support Linux, macOS and Windows on amd64 and arm64. They include Galleton, so Go is not needed at runtime. Extract `elevenlabs` or `elevenlabs.exe` into a directory on PATH.
+Release archives support Linux, macOS and Windows on amd64 and arm64. Extract `elevenlabs` or `elevenlabs.exe` into a directory on PATH.
 
 ```sh
 # Example: Linux arm64. Use linux_amd64, darwin_arm64 or darwin_amd64 as needed.
@@ -52,4 +52,8 @@ make install
 elevenlabs --version
 ```
 
-Go installs into `GOBIN`, or `$(go env GOPATH)/bin` by default. Add that directory to PATH. `make install` bundles Galleton. Plain `go install ./cmd/elevenlabs` builds the CLI alone and prepares the pinned engine on first authenticated use.
+Go installs into `GOBIN`, or `$(go env GOPATH)/bin` by default. Add that directory to PATH.
+
+## First login
+
+The first `auth login` downloads [Galleton](/docs/galleton), which stores your login, and checks its SHA-256. This needs access to github.com once.

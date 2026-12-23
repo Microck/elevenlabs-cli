@@ -1,31 +1,44 @@
 ---
-title: Session engine
-description: How Galleton owns credentials and renewal.
+title: Saved logins
+description: Where your login is stored and how it stays valid.
 ---
 
-The CLI uses the official Galleton Go SDK, pinned to v0.1.1. Galleton stores Firebase credentials in an encrypted local vault and serializes refresh across CLI processes. The profile stores a session ID, user agent and public Firebase application key, never the account's access or refresh token.
+[Galleton](https://github.com/Microck/galleton) stores your login in an encrypted vault and renews it. The first `auth login` downloads the version that this CLI names and checks its SHA-256. You do not install or configure anything.
 
-As in wallapop-cli, the CLI obtains a short-lived bearer header from the SDK. Requests then stream directly from ElevenLabs, including audio. Vinted's buffered request path is not used for audio.
+One Galleton per user serves every CLI that uses it. A profile holds only a session ID, the browser user agent and the public Firebase application key, never an access or refresh token. The CLI asks Galleton for a short-lived bearer header, and audio streams directly from ElevenLabs.
 
-## Lifecycle
+## When it runs
 
-The first authenticated command starts the local engine on an OS-selected loopback port. Other commands share it through process leases. Ten seconds after the last client exits, it drains and stops. The next command reuses the vault. Nothing is installed at OS login.
+A command starts Galleton when it needs your login. It stops after 10 minutes without use, and the next command starts it again.
+
+To renew saved logins while no command runs, install the optional service. It starts at OS login and needs no administrator rights.
 
 ```sh
+elevenlabs auth service install
 elevenlabs auth service status
-elevenlabs auth service stop
+elevenlabs auth service remove
 ```
 
-Status does not start the engine. Stop refuses while a command holds a lease.
+The service is shared too. If you remove it, the logins of the other CLIs are also renewed only when a command runs. Saved logins stay.
 
 ## Storage
 
-State lives under the OS user config directory in `elevenlabs-web-cli`. `profiles/` holds references and `galleton/` holds the vault, encryption key and local API token. Unix files use private permissions; Windows relies on the directory ACL.
+| Data | Directory |
+| --- | --- |
+| Profiles and settings | `elevenlabs-web-cli` in your user config directory |
+| Logins | `galleton` in your user config directory |
 
-Protect the whole directory. Encryption does not protect against another process running as the same user or a backup containing both the vault and its key.
+Your user config directory is `~/.config` on Linux, `~/Library/Application Support` on macOS and `%AppData%` on Windows. `ELEVENLABS_CONFIG_DIR` changes the first directory and `ELEVENLABS_GALLETON_DIR` the second. A Galleton that you run yourself with `galleton serve` for that directory is used as it is.
 
-## Recovery
+Protect both directories. Encryption does not protect against another process of the same user, or against a backup that contains both the vault and its key.
 
-Old plaintext profiles need a fresh `auth login`. The CLI does not migrate their tokens automatically. If the running adapter differs, finish active commands, run `auth service stop`, and retry. Failed replacement imports preserve the previous profile. Retired session IDs remain recorded until deletion succeeds.
+## Upgrade from 0.1
 
-Advanced installations may set `ELEVENLABS_GALLETON_URL` and `ELEVENLABS_GALLETON_TOKEN_FILE` to a separately managed loopback engine with the ElevenLabs adapter. Its owner controls lifecycle. Normal installs leave these unset.
+Version 0.1 kept its logins in `elevenlabs-web-cli/galleton`. The first command that needs your login moves them to the shared Galleton and deletes that directory. You do not have to log in again. If a login cannot move, the command says so and the directory stays. `auth logout` then keeps the profile, and later commands try the move again.
+
+`ELEVENLABS_GALLETON_URL` and `ELEVENLABS_GALLETON_TOKEN_FILE` are no longer read. Set `ELEVENLABS_GALLETON_DIR` to the state directory of that Galleton, and use Galleton 0.2.0 or newer.
+
+## Problems
+
+- Exit code 3: the login is no longer valid. Export a fresh browser session and run `auth login`.
+- A failed login keeps the previous login of the profile, and never affects other profiles.

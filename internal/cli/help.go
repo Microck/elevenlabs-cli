@@ -25,9 +25,10 @@ arguments, or commit credentials. The export includes the browser user agent.
 "auth status" is local. "doctor" renews the session and checks account access.
 "profile use NAME" selects an imported profile. --profile overrides that choice.
 Galleton owns token refresh and its encrypted vault; local profiles store only
-a session reference. Commands start and lease the engine automatically; it stops
-after ten idle seconds. No OS startup service is installed. Release and make builds bundle the engine. Plain go install builds need
-Go once to prepare it. Use "auth status --check" for a live check.
+a session reference. The first login downloads Galleton and checks its SHA-256.
+Commands start it when needed. Other CLIs on the computer share it, so do not stop
+it or delete its files. Run "auth service install" or "auth service remove" only
+when the owner asks. Use "auth status --check" for a live check.
 
 ## Discover before generating
 

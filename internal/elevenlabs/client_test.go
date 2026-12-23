@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Microck/elevenlabs-cli/internal/testengine"
+	"github.com/Microck/elevenlabs-cli/internal/testgalleton"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,7 +26,7 @@ func TestNoRedirectOrAutomaticRetry(t *testing.T) {
 			defer server.Close()
 			client := New(&Session{GalletonID: "fixture", UserAgent: "Mozilla/5.0 fixture"})
 			client.BaseURL = server.URL
-			client.Engine = testengine.Fixture(t, Adapter("fixture-key"), server.URL).Client
+			client.Engine = testgalleton.Fixture(t, Provider("fixture-key"), server.URL)
 			_, err := client.JSON(context.Background(), "POST", "/v1/test", map[string]string{"text": "hello"})
 			if err == nil || calls != 1 {
 				t.Fatalf("err=%v calls=%d", err, calls)
@@ -83,7 +83,7 @@ func TestPreserveLargeJSONNumbers(t *testing.T) {
 	defer server.Close()
 	client := New(&Session{GalletonID: "fixture", UserAgent: "Mozilla/5.0 fixture"})
 	client.BaseURL = server.URL
-	client.Engine = testengine.Fixture(t, Adapter("fixture-key"), server.URL).Client
+	client.Engine = testgalleton.Fixture(t, Provider("fixture-key"), server.URL)
 	value, err := client.JSON(context.Background(), "GET", "/v1/test", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestGenerationRestrictionIsNotExpiredSession(t *testing.T) {
 	defer server.Close()
 	client := New(&Session{GalletonID: "fixture", UserAgent: "Mozilla/5.0 fixture"})
 	client.BaseURL = server.URL
-	client.Engine = testengine.Fixture(t, Adapter("fixture-key"), server.URL).Client
+	client.Engine = testgalleton.Fixture(t, Provider("fixture-key"), server.URL)
 	_, err := client.JSON(context.Background(), "POST", "/v1/text-to-dialogue/stream", nil)
 	var restriction *Error
 	if !errors.As(err, &restriction) || restriction.Code != 4 || restriction.Status != 401 {

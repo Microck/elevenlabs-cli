@@ -13,7 +13,7 @@ A cookie-only export lacks the Firebase refresh token. Use `auth export-script` 
 
 ## Coverage
 
-Live checks with an exported browser session passed Galleton login, automatic renewal, explicit refresh, subscription and voice reads, speech generation, and history download. The downloaded sample matched the generated audio after decoding. Real-daemon fixture tests also cover credential rotation and restart recovery. Browser captures establish dialogue and sound request shapes; those two generation workflows remain unverified through the live CLI.
+Live checks with an exported browser session passed Galleton login, automatic renewal, explicit refresh, subscription and voice reads, speech generation, and history download. The downloaded sample matched the generated audio after decoding. Tests with a real Galleton and a local site also cover credential rotation, restarts and the move from version 0.1. Browser captures establish dialogue and sound request shapes; those two generation workflows remain unverified through the live CLI.
 
 ## Not implemented
 

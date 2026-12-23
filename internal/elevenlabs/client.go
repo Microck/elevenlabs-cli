@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Microck/elevenlabs-cli/internal/galleton"
+	galleton "github.com/Microck/galleton/client"
 )
 
 const APIBase = "https://api.us.elevenlabs.io"
@@ -52,31 +52,27 @@ func (c *Client) engine(ctx context.Context) (*galleton.Client, error) {
 	}
 	return c.Engine, nil
 }
-func (c *Client) Close() {
-	if c.Engine != nil {
-		c.Engine.Close()
-	}
-}
+
+// ManagedError turns a daemon error into one with the CLI's exit codes.
 func ManagedError(err error) error {
-	if err == nil {
-		return nil
-	}
 	var failure *galleton.Error
 	if !errors.As(err, &failure) {
 		return err
 	}
 	code := 1
-	message := "Galleton could not complete the operation; inspect auth service status before retrying"
+	message := "Galleton could not use the saved session (" + failure.Code + ")"
 	switch {
-	case failure.Code == "reauth_required" || failure.Code == "renewal_uncertain" || failure.Status == 404:
+	case failure.Code == "reauth_required" || failure.Code == "renewal_uncertain" || failure.Code == "configuration_error" || failure.Status == 404:
 		code = 3
 		message = "Galleton needs a fresh browser session; run auth login"
 	case failure.Status == 401 || failure.Status == 403:
 		code = 3
 		message = "Galleton rejected local access or the provider origin"
-	case failure.Status == 429:
+	case failure.Code == "provider_paused" || failure.Code == "upstream_blocked":
 		code = 5
-		message = "Galleton is rate limited; wait before retrying"
+	}
+	if failure.RetryAt != "" {
+		message += "; do not retry before " + failure.RetryAt
 	}
 	return &Error{Code: code, Message: message}
 }
@@ -145,13 +141,23 @@ func responseError(response *http.Response) error {
 	return &Error{Code: code, Status: response.StatusCode, Message: message}
 }
 
-// Refresh delegates rotation and persistence to the shared engine.
+// Refresh delegates rotation and persistence to the shared daemon.
 func (c *Client) Refresh(ctx context.Context) error {
 	engine, err := c.engine(ctx)
 	if err != nil {
 		return err
 	}
 	_, err = engine.Refresh(ctx, c.Session.GalletonID)
+	return ManagedError(err)
+}
+
+// Forget deletes a session. One that is already gone counts as deleted.
+func Forget(ctx context.Context, engine *galleton.Client, id string) error {
+	err := engine.Forget(ctx, id)
+	var failure *galleton.Error
+	if errors.As(err, &failure) && failure.Status == http.StatusNotFound {
+		return nil
+	}
 	return ManagedError(err)
 }
 

@@ -12,7 +12,7 @@ import (
 
 	"github.com/Microck/elevenlabs-cli/internal/elevenlabs"
 	"github.com/Microck/elevenlabs-cli/internal/filelock"
-	"github.com/Microck/elevenlabs-cli/internal/galleton"
+	galleton "github.com/Microck/galleton/client"
 	"github.com/spf13/cobra"
 )
 
@@ -22,20 +22,19 @@ type app struct {
 	dir, profile, format, errorFormat string
 	noInput, debug                    bool
 	client                            *elevenlabs.Client
-	apiBase                           string
+	kept                              []string // logins that openEngine could not move from 0.1.x
+	// Tests point these at a local site and a locally built Galleton.
+	apiBase  string
+	release  galleton.Release
+	provider func(apiKey string) galleton.ProviderConfig
 }
 
 func Execute(ctx context.Context, version string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	a := &app{stdin: stdin, stdout: stdout, stderr: stderr}
+	a := &app{stdin: stdin, stdout: stdout, stderr: stderr, release: elevenlabs.Release(), provider: elevenlabs.Provider}
 	return a.execute(ctx, version, args)
 }
 func (a *app) execute(ctx context.Context, version string, args []string) int {
 	stdin, stdout, stderr := a.stdin, a.stdout, a.stderr
-	defer func() {
-		if a.client != nil {
-			a.client.Close()
-		}
-	}()
 	root := a.root(version)
 	root.SetArgs(args)
 	root.SetIn(stdin)
@@ -138,16 +137,22 @@ func (a *app) connect() error {
 	if err != nil {
 		return err
 	}
+	saved, err := a.hasLogins()
+	if err != nil {
+		return err
+	}
+	if !saved {
+		return &elevenlabs.Error{Code: 3, Message: "the session of this profile is not on this computer; run elevenlabs auth login --session FILE"}
+	}
 	a.client = a.newClient(session)
 	a.client.OpenEngine = func(ctx context.Context) (*galleton.Client, error) {
-		engine, err := a.openEngine(ctx, session.APIKey)
+		engine, err := a.openEngine(ctx)
 		if err != nil {
 			return nil, err
 		}
 		if len(session.RetiredIDs) > 0 {
 			lock, err := a.lockProfile(ctx, path)
 			if err != nil {
-				engine.Close()
 				return nil, err
 			}
 			defer filelock.Release(lock)
@@ -156,10 +161,9 @@ func (a *app) connect() error {
 				err = usage("profile changed during this command; retry")
 			}
 			if err == nil {
-				err = cleanupRetired(ctx, path, current, engine)
+				err = a.cleanupRetired(ctx, path, current, engine)
 			}
 			if err != nil {
-				engine.Close()
 				return nil, err
 			}
 		}
